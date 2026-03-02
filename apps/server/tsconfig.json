@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "./dist",
+    // No rootDir here — the paths alias below pulls in files from outside
+    // apps/server/src, and rootDir would reject them.  For a pure-dev/tsx
+    // workflow this is fine; if you ever compile to JS swap the paths alias
+    // for the dist files and re-add rootDir.
+    "paths": {
+      "@stream-agent/shared": ["../../packages/shared/src/index.ts"]
+    }
+  },
+  "include": ["src", "../../packages/shared/src"]
+}
