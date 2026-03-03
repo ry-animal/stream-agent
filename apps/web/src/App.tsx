@@ -1,22 +1,12 @@
 /**
- * App — root layout shell.
+ * App — the Chat page (rendered at "/").
  *
- * Structure:
- *   ┌─────────────────────────────┐
- *   │  header (title + status)    │
- *   ├─────────────────────────────┤
- *   │  ChatWindow (flex-grow)     │
- *   ├─────────────────────────────┤
- *   │  InputBar                   │
- *   └─────────────────────────────┘
- *
- * All state + WS lifecycle is managed by useChat — App is a pure
- * layout/composition component with no local state.
+ * Header and WS connection are managed by AppShell — this component
+ * focuses solely on the chat layout: message window + input bar.
  */
 
 import { ChatWindow } from "./components/ChatWindow.js";
 import { InputBar } from "./components/InputBar.js";
-import { StatusIndicator } from "./components/StatusIndicator.js";
 import { useChat } from "./hooks/useChat.js";
 
 export function App() {
@@ -30,15 +20,7 @@ export function App() {
   } = useChat();
 
   return (
-    <div className="flex flex-col h-full max-w-[760px] mx-auto border-x border-border">
-      <header className="flex items-center justify-between px-5 py-4 border-b border-border bg-[#0f0f10] shrink-0">
-        <h1 className="text-lg font-semibold tracking-tight text-accent">Stream Agent</h1>
-        <StatusIndicator
-          connectionStatus={connectionStatus}
-          agentStatus={agentStatus}
-        />
-      </header>
-
+    <>
       <main className="flex-1 overflow-hidden flex flex-col">
         <ChatWindow
           messages={messages}
@@ -54,6 +36,6 @@ export function App() {
           disabled={connectionStatus !== "connected"}
         />
       </footer>
-    </div>
+    </>
   );
 }

@@ -21,10 +21,12 @@ import fastifyWebSocket from "@fastify/websocket";
 import fastifyCors from "@fastify/cors";
 import { InMemoryStateStore } from "./services/state-store.js";
 import { eventBus } from "./services/event-bus.js";
-import { AgentService } from "./services/agent.js";
+import { LangGraphAgentService } from "./services/langgraph-agent.js";
+import { MetricsService } from "./services/metrics.js";
 import { websocketPlugin } from "./plugins/websocket.js";
 import { healthRoutes } from "./routes/health.js";
 import { conversationRoutes } from "./routes/conversations.js";
+import { metricsRoutes } from "./routes/metrics.js";
 
 const PORT = Number(process.env["PORT"] ?? 3001);
 const HOST = process.env["HOST"] ?? "0.0.0.0";
@@ -39,8 +41,12 @@ async function bootstrap(): Promise<void> {
   // (Re-exported in case tests want to inject a fresh instance.)
 
   // ── 3. Agent ──────────────────────────────────────────────────────────
-  const agent = new AgentService(store, eventBus);
+  const agent = new LangGraphAgentService(store, eventBus);
   agent.start(); // Subscribe to 'store:message:added' and begin listening.
+
+  // ── 3b. Metrics ────────────────────────────────────────────────────
+  const metrics = new MetricsService(eventBus);
+  metrics.start();
 
   // ── 4. Fastify ────────────────────────────────────────────────────────
   // Build logger config separately to satisfy exactOptionalPropertyTypes —
@@ -72,11 +78,12 @@ async function bootstrap(): Promise<void> {
   await fastify.register(fastifyWebSocket);
 
   // Our WebSocket ↔ EventBus bridge plugin.
-  await fastify.register(websocketPlugin, { store, bus: eventBus });
+  await fastify.register(websocketPlugin, { store, bus: eventBus, metrics });
 
   // ── 6. Routes ─────────────────────────────────────────────────────────
   await fastify.register(healthRoutes);
   await fastify.register(conversationRoutes, { store });
+  await fastify.register(metricsRoutes, { metrics });
 
   // ── 7. Start ──────────────────────────────────────────────────────────
   try {

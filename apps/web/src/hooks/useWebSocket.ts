@@ -27,6 +27,7 @@ import { randomUUID } from "../utils/uuid.js";
 import type { ClientEvents, ServerEvents, WSEnvelope } from "@stream-agent/shared";
 import { DEFAULT_WS_URL, WS_RECONNECT } from "@stream-agent/shared";
 import { useChatStore } from "../stores/chat-store.js";
+import { useMetricsStore } from "../stores/metrics-store.js";
 
 /** The send function exposed to consumers. */
 export type WSSend = <K extends keyof ClientEvents>(
@@ -49,6 +50,8 @@ export function useWebSocket(): { send: WSSend } {
     setConnectionStatus,
     upsertConversation,
   } = useChatStore();
+
+  const setMetricsSnapshot = useMetricsStore((s) => s.setSnapshot);
 
   /** Dispatch an incoming server envelope to the appropriate Zustand action. */
   const handleEnvelope = useCallback(
@@ -84,6 +87,11 @@ export function useWebSocket(): { send: WSSend } {
           upsertConversation(p.conversation);
           break;
         }
+        case "server:metrics:snapshot": {
+          const p = envelope.payload as ServerEvents["server:metrics:snapshot"];
+          setMetricsSnapshot(p.metrics);
+          break;
+        }
         case "server:error": {
           const p = envelope.payload as ServerEvents["server:error"];
           console.error("[WS] Server error:", p.code, p.message);
@@ -91,7 +99,7 @@ export function useWebSocket(): { send: WSSend } {
         }
       }
     },
-    [addMessage, appendChunk, commitStream, setAgentStatus, upsertConversation]
+    [addMessage, appendChunk, commitStream, setAgentStatus, setMetricsSnapshot, upsertConversation]
   );
 
   /** Calculate the next reconnect delay with jitter. */

@@ -13,6 +13,7 @@
  */
 
 import type { AgentStatus, Conversation, Message } from "./message.js";
+import type { MetricsSnapshot, PipelineRequestMetrics } from "./metrics.js";
 
 // ─── Client → Server ────────────────────────────────────────────────────────
 
@@ -29,6 +30,10 @@ export type ClientEvents = {
   /** Client requests a new conversation thread to be created. */
   "client:conversation:create": {
     title?: string;
+  };
+  /** Client is switching to an existing conversation (updates server-side mapping). */
+  "client:conversation:switch": {
+    conversationId: string;
   };
 };
 
@@ -63,6 +68,10 @@ export type ServerEvents = {
   "server:error": {
     code: string;
     message: string;
+  };
+  /** Periodic metrics snapshot for the dashboard. */
+  "server:metrics:snapshot": {
+    metrics: MetricsSnapshot;
   };
 };
 
@@ -111,6 +120,14 @@ export type InternalEvents = {
     status: AgentStatus;
     connectionId: string;
     traceId: string;
+  };
+  /** A pipeline request completed — emitted by LangGraphAgentService. */
+  "agent:pipeline:completed": {
+    metrics: PipelineRequestMetrics;
+  };
+  /** MetricsService wants to broadcast a snapshot to all WS clients. */
+  "metrics:broadcast": {
+    metrics: MetricsSnapshot;
   };
 };
 

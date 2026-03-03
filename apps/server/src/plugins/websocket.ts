@@ -37,12 +37,14 @@ import {
   MSG_KEY_PREFIX,
 } from "@stream-agent/shared";
 import type { TypedEventBus } from "../services/event-bus.js";
+import type { MetricsService } from "../services/metrics.js";
 import type { WebSocket } from "ws";
 
 /** Plugin options injected from index.ts */
 export interface WebSocketPluginOptions {
   store: IStateStore;
   bus: TypedEventBus;
+  metrics?: MetricsService;
 }
 
 /**
@@ -51,7 +53,7 @@ export interface WebSocketPluginOptions {
  */
 export const websocketPlugin = fp(
   async (fastify: FastifyInstance, opts: WebSocketPluginOptions) => {
-    const { store, bus } = opts;
+    const { store, bus, metrics } = opts;
 
     /** Map of connectionId → active WebSocket, used to route agent events. */
     const connections = new Map<string, WebSocket>();
@@ -116,6 +118,23 @@ export const websocketPlugin = fp(
     };
     bus.on("agent:status:changed", onStatus);
 
+    // Broadcast metrics snapshots to ALL connected clients.
+    const onMetricsBroadcast = (payload: { metrics: import("@stream-agent/shared").MetricsSnapshot }) => {
+      const envelope: WSEnvelope = {
+        id: randomUUID(),
+        type: "server:metrics:snapshot",
+        conversationId: "",
+        payload: { metrics: payload.metrics },
+      };
+      const data = JSON.stringify(envelope);
+      for (const socket of connections.values()) {
+        if (socket.readyState === 1) {
+          socket.send(data);
+        }
+      }
+    };
+    bus.on("metrics:broadcast", onMetricsBroadcast);
+
     /** Tracks connectionId → active conversationId (set on first message). */
     const connectionConvMap = new Map<string, string>();
 
@@ -127,6 +146,7 @@ export const websocketPlugin = fp(
       (socket: WebSocket, _req) => {
         const connectionId = randomUUID();
         connections.set(connectionId, socket);
+        metrics?.setActiveConnections(connections.size);
 
         fastify.log.info({ connectionId }, "WebSocket client connected");
 
@@ -138,6 +158,7 @@ export const websocketPlugin = fp(
           fastify.log.info({ connectionId }, "WebSocket client disconnected");
           connections.delete(connectionId);
           connectionConvMap.delete(connectionId);
+          metrics?.setActiveConnections(connections.size);
         });
 
         socket.on("error", (err) => {
@@ -174,7 +195,10 @@ export const websocketPlugin = fp(
       switch (type as keyof ClientEvents) {
         case "client:conversation:create": {
           const p = payload as ClientEvents["client:conversation:create"];
-          const conversation = await createConversation(p.title);
+          // Use the client-supplied conversationId so the server's stored UUID
+          // matches what the client already set as activeConvId. If no id was
+          // provided in the envelope fall back to generating one.
+          const conversation = await createConversation(conversationId || undefined, p.title);
           connectionConvMap.set(connectionId, conversation.id);
           // Notify event bus so other subscribers (e.g. analytics) can react.
           bus.emit("store:conversation:created", { conversation, connectionId, traceId });
@@ -220,6 +244,11 @@ export const websocketPlugin = fp(
           break;
         }
 
+        case "client:conversation:switch": {
+          connectionConvMap.set(connectionId, conversationId);
+          break;
+        }
+
         default:
           sendToSocket(socket, {
             id: randomUUID(),
@@ -257,10 +286,10 @@ export const websocketPlugin = fp(
       return message;
     }
 
-    async function createConversation(title?: string): Promise<Conversation> {
+    async function createConversation(id?: string, title?: string): Promise<Conversation> {
       const now = new Date().toISOString();
       const conversation: Conversation = {
-        id: randomUUID(),
+        id: id ?? randomUUID(),
         title: title ?? `Chat ${new Date().toLocaleDateString()}`,
         createdAt: now,
         updatedAt: now,

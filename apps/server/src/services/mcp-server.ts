@@ -24,18 +24,13 @@
  *   pnpm --filter '@stream-agent/server' tsx scripts/seed.ts
  */
 
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import Database from "better-sqlite3";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const db = new Database(join(__dirname, "../../inventory.db"));
+import { searchProducts, queryInventory } from "./db.js";
 
 const server = new Server(
   { name: "inventory-mcp", version: "1.0.0" },
@@ -86,15 +81,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   if (name === "search_products") {
     const { query } = args as { query: string };
-    const rows = db
-      .prepare(
-        `SELECT title, body, rank
-         FROM product_docs
-         WHERE product_docs MATCH ?
-         ORDER BY rank
-         LIMIT 5`
-      )
-      .all(query) as Array<{ title: string; body: string; rank: number }>;
+    const rows = searchProducts(query);
     const text =
       rows.length > 0
         ? rows.map((r) => `## ${r.title}\n${r.body}`).join("\n\n")
@@ -104,19 +91,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   if (name === "query_inventory") {
     const { search } = args as { search: string };
-    const rows = db
-      .prepare(
-        `SELECT sku, name, stock, price
-         FROM inventory
-         WHERE name LIKE ?
-         LIMIT 10`
-      )
-      .all(`%${search}%`) as Array<{
-      sku: string;
-      name: string;
-      stock: number;
-      price: number;
-    }>;
+    const rows = queryInventory(search);
     const text =
       rows.length > 0
         ? rows

@@ -23,6 +23,12 @@ export type {
 
 export type { IStateStore } from "./types/store.js";
 
+export type {
+  MetricsSnapshot,
+  NodeTiming,
+  PipelineRequestMetrics,
+} from "./types/metrics.js";
+
 export {
   ALL_CONV_KEY,
   CONV_KEY_PREFIX,
